@@ -1,0 +1,16 @@
+# SearXNG configuration used when running the engine locally.
+# Docs: https://docs.searxng.org/admin/settings/
+#
+# Change secret_key to any random string before sharing this repo
+# (it only signs this local instance's sessions).
+
+use_default_settings: true
+
+server:
+  secret_key: "change-me-to-a-random-string"
+  image_proxy: true
+
+search:
+  formats:
+    - html
+    - json

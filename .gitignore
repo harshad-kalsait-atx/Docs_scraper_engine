@@ -1,0 +1,44 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# ---- Virtual environment (recreate with: python -m venv .venv) ----
+.venv/
+venv/
+env/
+
+# ---- Secrets (never commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+.streamlit/secrets.toml
+.claude/settings.local.json
+# local SearXNG demo: its settings.yml holds a real secret_key
+searxng-demo/
+
+# ---- Scraper output (local only, never commit) ----
+downloads/
+manifest.json
+manifest.csv
+results.json
+results.csv
+
+# ---- Generated query files (local only) ----
+queries.json
+test_queries.json
+*_queries.json
+
+# ---- Legacy / personal data (must never be committed) ----
+pdf_links.json
+
+# ---- OS / editor cruft ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
