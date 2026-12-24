@@ -1,6 +1,6 @@
 # FileForge
 
-Keyword-driven file scraper. Search the web for PDFs, images, Office documents, and more
+Keyword-driven file scraper. Search the web for PDFs, Office documents, CSV, web pages, notebooks, images and more
 by keyword, filter the results down to real files, and download them — all through a local
 **SearXNG** metasearch instance, so no API keys are needed.
 
@@ -10,14 +10,20 @@ by keyword, filter the results down to real files, and download them — all thr
 
 ```
 .
+├── scrape.py              # run this: python scrape.py "your keyword"
+├── scrape.bat             # same without activating .venv: .\scrape "your keyword"
+├── config.toml            # settings: number of results, file types, engines, ...
 ├── docs_scraper/          # the tool
 │   ├── search.py          #   queries SearXNG, keeps only real file links
 │   ├── downloader.py      #   downloads, validates by file signature, de-dupes, writes a manifest
 │   ├── validate.py        #   checks downloaded bytes really match the file type
-│   ├── query_loader.py    #   reads query_forge's JSON/CSV for batch mode
+│   ├── query_loader.py    #   reads keyword lists from TXT/JSON/CSV files
 │   ├── guard.py           #   blocks personal-ID harvesting queries
-│   ├── config.py          #   settings (engine URL, file types, limits)
-│   ├── cli.py             #   command-line interface
+│   ├── settings.py        #   reads and checks config.toml
+│   ├── config.py          #   the settings as used by the code, and the file types
+│   ├── searxng.py         #   starts/stops the SearXNG Docker container
+│   ├── runlog.py          #   one log file per run, plain-language error explanations
+│   ├── cli.py             #   command-line interface (used by scrape.py)
 │   ├── app.py             #   Streamlit web app
 │   └── README.md
 ├── keyword_generation/
@@ -32,10 +38,7 @@ by keyword, filter the results down to real files, and download them — all thr
 
 ## Quick start
 
-1. **Start SearXNG** (needs Docker):
-   ```powershell
-   docker run --rm -d --name searxng -p 8080:8080 -v "${PWD}\searxng:/etc/searxng" searxng/searxng
-   ```
+1. **Start Docker Desktop.** The scraper starts and stops its search engine (SearXNG) in it.
 2. **Set up the environment:**
    ```powershell
    python -m venv .venv
@@ -44,8 +47,9 @@ by keyword, filter the results down to real files, and download them — all thr
    ```
 3. **Search:**
    ```powershell
-   python -m docs_scraper.cli "machine learning lecture notes" --types pdf,image --max 10 --download
-   # or the web app:
+   python scrape.py "machine learning lecture notes"      # all file types, downloaded
+   python scrape.py keywords.txt                          # a list, one keyword per line
+   # or the web app (start SearXNG yourself first, see USAGE.md):
    streamlit run docs_scraper/app.py
    ```
 
@@ -59,4 +63,4 @@ Do not use it to collect other people's personal data.
 
 ## Requirements
 
-Python 3.10+ and Docker (for SearXNG).
+Python 3.11+ and Docker (for SearXNG).

@@ -23,6 +23,7 @@ searxng-demo/
 
 # ---- Scraper output (local only, never commit) ----
 downloads/
+logs/
 manifest.json
 manifest.csv
 results.json

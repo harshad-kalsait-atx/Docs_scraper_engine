@@ -1,0 +1,42 @@
+# Settings for the scraper. Edit, save, and run:  python scrape.py "your keyword"
+# Options on the command line (such as --max 20) win over this file for that one run.
+# A line you delete goes back to its built-in default.
+
+[search]
+# How many links to collect per keyword AND per file type.
+# 10 with 13 file types means up to 130 files for each keyword.
+max_results = 5
+
+# "all", or a list such as ["pdf", "csv", "excel"]. Choices:
+# pdf, word, excel, csv, ppt, html, text, json, xml, notebook, ebook, archive, image
+types = ["pdf"]
+
+# Search engines for documents, best first. The next one is only asked while a file type
+# still has fewer than max_results links. See all names: python scrape.py --list-engines
+engines = ["google cse", "yandex", "duckduckgo"]
+
+# Search engines for images; these are all asked at once.
+image_engines = ["bing images", "google images", "brave.images", "wikicommons.images"]
+
+max_keywords = 50     # from a keyword file, run at most this many
+workers = 4           # parallel searches
+delay_seconds = 1.5   # gap between two requests to the same engine; lower gets you blocked
+timeout_seconds = 20
+
+[download]
+enabled = true        # false = only list the links
+folder = "downloads"
+workers = 8           # parallel downloads
+per_website = 2       # at most this many at once from one website
+max_file_mb = 25      # skip larger files
+timeout_seconds = 25  # give up when a website sends nothing for this long
+retries = 2           # extra attempts after a temporary failure
+
+[logs]
+folder = "logs"
+
+[searxng]
+url = "http://localhost:8080/search"
+auto_start = true     # start the SearXNG Docker container when it isn't running
+auto_stop = true      # ...and stop it again after the search
+image = "searxng/searxng"

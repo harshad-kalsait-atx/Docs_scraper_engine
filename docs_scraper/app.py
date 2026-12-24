@@ -12,9 +12,16 @@ import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from docs_scraper.config import DEFAULT_DOWNLOAD_DIR, FILE_TYPES  # noqa: E402
+from docs_scraper.config import (  # noqa: E402
+    DEFAULT_DOWNLOAD_DIR,
+    DEFAULT_MAX_RESULTS,
+    DEFAULT_TYPES,
+    FILE_TYPES,
+    MAX_BATCH_QUERIES,
+)
 from docs_scraper.downloader import Downloader  # noqa: E402
-from docs_scraper.query_loader import MAX_BATCH_QUERIES, load_queries_text  # noqa: E402
+from docs_scraper.query_loader import load_queries_bytes  # noqa: E402
+from docs_scraper.runlog import run_log  # noqa: E402
 from docs_scraper.search import BlockedQueryError, Result, search, search_queries  # noqa: E402
 
 st.set_page_config(page_title="Docs scraper", page_icon=":material/travel_explore:", layout="wide")
@@ -30,7 +37,7 @@ st.caption("Search the web for PDFs, images, Office documents and more, using a 
 mode = st.segmented_control(
     "Search mode",
     options=["keyword", "query_file"],
-    format_func=lambda m: {"keyword": "Single keyword", "query_file": "Query file (from query_forge)"}[m],
+    format_func=lambda m: {"keyword": "Single keyword", "query_file": "Keyword file"}[m],
     default="keyword",
     label_visibility="collapsed",
 )
@@ -40,13 +47,13 @@ with st.form("search_form"):
     keyword = ""
     if mode == "query_file":
         st.caption(
-            "Upload a JSON or CSV file produced by `query_forge.py --json queries.json` "
-            f"(or `--csv`). At most {MAX_BATCH_QUERIES} queries are run per batch."
+            "Upload a text file with one keyword per line, a JSON list of keywords, or a file "
+            f"produced by `query_forge.py`. At most {MAX_BATCH_QUERIES} keywords are run per batch."
         )
-        upload = st.file_uploader("Query file", type=["json", "csv"])
+        upload = st.file_uploader("Keyword file", type=["txt", "json", "csv"])
         if upload is not None:
             try:
-                batch_queries = load_queries_text(upload.getvalue().decode("utf-8"), upload.name)
+                batch_queries = load_queries_bytes(upload.getvalue(), upload.name)
             except Exception as exc:
                 st.error(f"Could not read that file: {exc}", title="Invalid query file")
         if batch_queries:
@@ -62,9 +69,9 @@ with st.form("search_form"):
         options=list(FILE_TYPES),
         format_func=lambda k: FILE_TYPES[k].label,
         selection_mode="multi",
-        default=["pdf", "image"],
+        default=DEFAULT_TYPES,
     )
-    max_results = st.slider("Max results per type", 5, 50, 15)
+    max_results = st.slider("Max results per type", 1, max(50, DEFAULT_MAX_RESULTS), DEFAULT_MAX_RESULTS)
     submitted = st.form_submit_button("Search", icon=":material/search:", type="primary")
 
 if submitted:
@@ -79,22 +86,24 @@ if submitted:
             try:
                 if mode == "query_file":
                     capped = batch_queries[:MAX_BATCH_QUERIES]
-                    results, skipped = search_queries(capped, types, max_results, log=st.write)
+                    with run_log(f"web app, {len(capped)} keywords from {upload.name}"):
+                        results, skipped = search_queries(capped, types, max_results, log=st.write)
                     st.session_state.results = results
                     st.session_state.keyword = f"{len(capped)} generated queries"
                     for msg in skipped:
                         st.write(f":material/block: {msg}")
                 else:
-                    st.session_state.results = search(keyword, types, max_results, log=st.write)
+                    with run_log(f"web app search: {keyword}"):
+                        st.session_state.results = search(keyword, types, max_results, log=st.write)
                     st.session_state.keyword = keyword
                 st.session_state.records = []
                 status.update(label=f"Found {len(st.session_state.results)} results", state="complete")
             except BlockedQueryError as exc:
                 status.update(label="Query blocked", state="error")
                 st.error(str(exc), title="Blocked query")
-            except Exception as exc:  # connection refused, bad JSON, etc.
+            except Exception as exc:  # SearXNG not running, unknown engine, etc.
                 status.update(label="Search failed", state="error")
-                st.error(f"{exc}\n\nIs SearXNG running at localhost:8080?", title="Search failed")
+                st.error(str(exc), title="Search failed")
 
 results: list[Result] = st.session_state.results
 if results:
@@ -144,7 +153,8 @@ if results:
         def on_progress(i: int, n: int, rec) -> None:
             bar.progress(i / n, text=f"Downloading {i}/{n}")
 
-        st.session_state.records = Downloader(DEFAULT_DOWNLOAD_DIR).download_many(targets, on_progress)
+        with run_log(f"web app download of {len(targets)} files"):
+            st.session_state.records = Downloader(DEFAULT_DOWNLOAD_DIR).download_many(targets, on_progress)
         bar.empty()
 
     records = st.session_state.records
@@ -153,7 +163,7 @@ if results:
         saved = rec_df[rec_df["status"] == "saved"]
         st.success(f"Saved {len(saved)} of {len(rec_df)} files to `{os.path.abspath(DEFAULT_DOWNLOAD_DIR)}`.")
         st.dataframe(
-            rec_df[["status", "type", "size", "path", "url", "error"]],
+            rec_df[["status", "type", "engine", "size", "path", "url", "explanation"]],
             column_config={
                 "size": st.column_config.NumberColumn("Size", format="compact"),
                 "url": st.column_config.LinkColumn("Source"),
