@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import difflib
+import json
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -17,6 +19,7 @@ CONFIG_FILE = PROJECT_DIR / "config.toml"
 DEFAULTS: dict[str, dict] = {
     "search": {
         "max_results": 10,
+        "per_engine": False,
         "types": "all",
         "engines": ["google cse", "yandex", "duckduckgo"],
         "image_engines": ["bing images", "google images", "brave.images", "wikicommons.images"],
@@ -104,6 +107,41 @@ def load_settings(path: Path = CONFIG_FILE) -> dict[str, dict]:
         raise ConfigError(f"Mistake in {path}:\n  {exc}") from None
 
 
+def save_settings(changes: dict[str, dict], path: Path = CONFIG_FILE) -> None:
+    """Change values in the file, e.g. {"search": {"max_results": 5}}, keeping its comments."""
+    text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
+    for section, values in changes.items():
+        for key, value in values.items():
+            value = _check(f"{section}.{key}", value, DEFAULTS[section][key])
+            text = _set_line(text, section, key, json.dumps(value, ensure_ascii=False))
+    try:
+        saved = tomllib.loads(text)
+        ok = all(saved[s][k] == v for s, values in changes.items() for k, v in values.items())
+    except (tomllib.TOMLDecodeError, KeyError):
+        ok = False
+    if not ok:  # e.g. a list spread over several lines
+        raise ConfigError(f"{path} is laid out in a way that can't be updated automatically. Edit it by hand.")
+    temp = path.with_suffix(".tmp")
+    temp.write_text(text, encoding="utf-8")
+    os.replace(temp, path)
+
+
+def _set_line(text: str, section: str, key: str, value: str) -> str:
+    header = re.search(rf"^\[{section}\][^\n]*$", text, re.MULTILINE)
+    if not header:
+        return f"{text.rstrip()}\n\n[{section}]\n{key} = {value}\n".lstrip()
+    following = re.search(r"^\[", text[header.end():], re.MULTILINE)
+    end = header.end() + following.start() if following else len(text)
+    body = text[header.end():end]
+    # The value, then an optional comment, which stays.
+    line = re.compile(rf"""^{key}[ \t]*=[ \t]*(?:"[^"\n]*"|\[[^\]\n]*\]|[^#\n]*?)([ \t]*(?:\#[^\n]*)?)$""", re.MULTILINE)
+    if line.search(body):
+        body = line.sub(lambda m: f"{key} = {value}{m[1]}", body, count=1)
+    else:
+        body = f"\n{key} = {value}{body}"
+    return text[:header.end()] + body + text[end:]
+
+
 _cfg = load_settings()
 _search, _download = _cfg["search"], _cfg["download"]
 
@@ -115,6 +153,7 @@ SEARXNG_IMAGE = _cfg["searxng"]["image"]
 DEFAULT_ENGINES = ",".join(_search["engines"])
 IMAGE_ENGINES = ",".join(_search["image_engines"])
 DEFAULT_MAX_RESULTS = _search["max_results"]
+PER_ENGINE = _search["per_engine"]
 MAX_BATCH_QUERIES = _search["max_keywords"]
 SEARCH_WORKERS = _search["workers"]
 SEARCH_DELAY_SEC = _search["delay_seconds"]

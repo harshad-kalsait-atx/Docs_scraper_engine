@@ -19,6 +19,7 @@ from .core.config import (
     DOWNLOAD_WORKERS,
     IMAGE_ENGINES,
     MAX_BATCH_QUERIES,
+    PER_ENGINE,
     SEARCH_DELAY_SEC,
     SEARCH_WORKERS,
     SEARXNG_URL,
@@ -34,6 +35,7 @@ from .search.searxng import SearxngServer
 EXAMPLES = """examples:
   python scrape.py "deep learning lecture notes"              all file types, downloaded
   python scrape.py "climate data" --types csv,excel --max 20
+  python scrape.py "climate data" -t pdf --max 5 --per-engine --engines "google cse,yandex,duckduckgo"
   python scrape.py "neural networks" "data mining"            several keywords
   python scrape.py keywords.txt                               one keyword per line
   python scrape.py keywords.json                              ["keyword 1", "keyword 2"]
@@ -62,6 +64,8 @@ def _parser() -> argparse.ArgumentParser:
                    help=f"'all', or comma-separated: {','.join(FILE_TYPES)}")
     p.add_argument("-m", "--max", type=_positive_int, default=DEFAULT_MAX_RESULTS,
                    help="max results per keyword and type (default %(default)s)")
+    p.add_argument("--per-engine", action=argparse.BooleanOptionalAction, default=PER_ENGINE,
+                   help="take --max results from each engine instead of in total")
     p.add_argument("-w", "--workers", type=_positive_int, default=DOWNLOAD_WORKERS,
                    help="parallel downloads (default %(default)s)")
     p.add_argument("--list-only", dest="download", action="store_false", default=DOWNLOAD_BY_DEFAULT,
@@ -143,7 +147,7 @@ def _run(args: argparse.Namespace) -> int:
         keywords = keywords[:args.max_keywords]
 
     scraper = Scraper(args.out, args.engines, args.workers, say)
-    results, skipped = scraper.search(keywords, types, args.max)
+    results, skipped = scraper.search(keywords, types, args.max, args.per_engine)
     if len(skipped) == len(keywords):
         print("Every keyword was refused or skipped, so nothing was searched.", file=sys.stderr)
         return 2

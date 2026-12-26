@@ -61,9 +61,11 @@ def _retry_wait(exc: requests.RequestException, attempt: int) -> float:
 class Downloader:
     """Downloads links into <out_dir>/<keyword>/<type>/ and lists every attempt in the manifest."""
 
-    def __init__(self, out_dir: str = DEFAULT_DOWNLOAD_DIR, workers: int = DOWNLOAD_WORKERS):
+    def __init__(self, out_dir: str = DEFAULT_DOWNLOAD_DIR, workers: int = DOWNLOAD_WORKERS,
+                 max_bytes: int = MAX_DOWNLOAD_BYTES):
         self.out_dir = out_dir
         self.workers = workers
+        self.max_bytes = max_bytes
         self.manifest = Manifest(out_dir)
         self._hashes: set[str] = set()
         self._lock = threading.Lock()
@@ -76,12 +78,12 @@ class Downloader:
                           headers={"User-Agent": USER_AGENT}) as resp:
             resp.raise_for_status()
             declared = resp.headers.get("Content-Length", "")
-            if declared.isdigit() and int(declared) > MAX_DOWNLOAD_BYTES:
+            if declared.isdigit() and int(declared) > self.max_bytes:
                 raise _TooLarge
             chunks, total = [], 0
             for chunk in resp.iter_content(64 * 1024):
                 total += len(chunk)
-                if total > MAX_DOWNLOAD_BYTES:
+                if total > self.max_bytes:
                     raise _TooLarge
                 if time.monotonic() > deadline:
                     raise requests.Timeout(f"not finished after {DOWNLOAD_DEADLINE_SEC}s")
@@ -149,7 +151,7 @@ class Downloader:
             self._download(result, rec)
         except _TooLarge:
             rec.status = "too_large"
-            rec.explanation = f"The file is over the {MAX_DOWNLOAD_BYTES // 2**20} MB limit."
+            rec.explanation = f"The file is over the {self.max_bytes // 2**20} MB limit."
         except Exception as exc:  # one bad link must not end the run
             rec.error = str(exc)[:300] or type(exc).__name__
             rec.explanation = explain_error(exc)

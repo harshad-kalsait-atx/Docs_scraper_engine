@@ -8,7 +8,7 @@ flowchart TB
 
     subgraph entry [Entry points]
         cli["cli.py<br/>command line"]
-        app["app.py<br/>web app"]
+        app["app.py, app_pages/<br/>dashboard"]
     end
 
     scraper["scraper.py<br/>Scraper: one whole run"]
@@ -37,7 +37,8 @@ flowchart TB
 
     user --> cli & app
     cli --> scraper
-    app --> searcher & downloader
+    app --> scraper
+    app -- "manages links" --> book
     scraper --> server & searcher & downloader & tables & book
     searcher --> guard & strategies
     strategies --> client
@@ -54,8 +55,8 @@ flowchart TB
 Every part also uses `core/` (settings, file types, data models, errors, logging), left out above to
 keep the diagram readable. `core/` itself depends on none of the other parts.
 
-The web app uses `Searcher` and `Downloader` directly. It therefore doesn't start SearXNG and
-doesn't write `links.xlsx` or `results.csv`.
+The command line and the dashboard run the same `Scraper`, so both start SearXNG and fill
+`links.xlsx` in the same way. `ui.py` holds what the dashboard pages share.
 
 ## What happens in one run
 
@@ -93,13 +94,13 @@ sequenceDiagram
 ```mermaid
 classDiagram
     class Scraper {
-        +search(keywords, types, max_results)
+        +search(keywords, types, max_results, per_engine)
         +download(results, progress)
+        +download_recorded(results, progress)
         +record_links(results, downloaded)
     }
     class Searcher {
-        +search_many(keywords, types, max_results)
-        +search_one(keyword, types, max_results)
+        +search_many(keywords, types, max_results, per_engine)
     }
     class SearchStrategy {
         <<abstract>>
@@ -129,6 +130,9 @@ classDiagram
     }
     class LinkBook {
         +record_run(results, downloaded)
+        +mark_downloaded(urls)
+        +remove(links)
+        +sheets()
     }
     class Record {
         <<base>>
@@ -172,4 +176,5 @@ classDiagram
 | write another JSON + CSV output | add a `RecordTable` in `storage/tables.py` |
 | change the Excel columns or sheets | `storage/link_book.py` |
 | explain an error better | `explain_error` in `core/runlog.py` |
+| change a dashboard page | `app_pages/`, and `ui.py` for the look |
 | change which queries are refused | `search/guard.py` |

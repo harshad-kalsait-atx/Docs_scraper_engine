@@ -1,0 +1,25 @@
+# Look of the dashboard (docs_scraper/app.py). Scraper settings are in ../config.toml.
+
+[server]
+address = "localhost"   # only this computer can open the dashboard; it can delete files
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+primaryColor = "#6D4AFF"
+backgroundColor = "#0E1024"
+secondaryBackgroundColor = "#1B1E3D"
+textColor = "#ECEDFB"
+linkColor = "#A9B8FF"
+borderColor = "#3A3F6B"
+baseRadius = "12px"
+paddingTop = "1rem"
+metricValueFontSize = "1.9rem"
+metricValueFontWeight = 700
+chartCategoricalColors = ["#8B7BFF", "#3CC8E8", "#F58FC0", "#F5B85C", "#5FD6A0", "#8C93C4"]
+dataframeHeaderBackgroundColor = "#1B1E3D"

@@ -33,6 +33,7 @@ class EngineClient:
 
         self._requests: Counter[str] = Counter()  # per engine
         self._links: Counter[str] = Counter()
+        self._raw_results: Counter[str] = Counter()
         self._problems: dict[str, set[str]] = defaultdict(set)
 
     def available(self, engines: str) -> list[str]:
@@ -84,6 +85,8 @@ class EngineClient:
                     self._problems[name].add("request failed")
             return []
         items = body.get("results", [])
+        with self._lock:
+            self._raw_results.update(item.get("engine") or engine for item in items)
         logger.debug("SEARCH | %s | %r | page %s | %d raw results | %.1fs", engine, query,
                      page, len(items), time.monotonic() - started)
         for name, reason in body.get("unresponsive_engines", []):
@@ -113,5 +116,7 @@ class EngineClient:
             line = f"{engine:20}{self._requests[engine]:4} requests{self._links[engine]:5} links"
             if self._problems[engine]:
                 line += f"  problems: {', '.join(sorted(self._problems[engine]))}"
+            if self._raw_results[engine] and not self._links[engine]:
+                line += f"  {self._raw_results[engine]} results, but no new links to files of this type"
             lines.append(line)
         return lines

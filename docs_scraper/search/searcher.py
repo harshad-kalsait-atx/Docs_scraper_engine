@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Iterable
 
 from ..core.config import DEFAULT_ENGINES, IMAGE_ENGINES, SEARCH_WORKERS
-from ..core.errors import BlockedQueryError
 from ..core.file_types import FILE_TYPES
 from ..core.models import Result
 from ..core.runlog import logger
@@ -27,26 +26,32 @@ class Searcher:
     """Turns keywords into links. ``log`` gets progress messages, always from the calling thread."""
 
     def __init__(self, engines: str = DEFAULT_ENGINES, workers: int = SEARCH_WORKERS,
-                 log: Callable[[str], None] = print):
+                 log: Callable[[str], None] = print, image_engines: str = IMAGE_ENGINES):
         self.engines = engines
+        self.image_engines = image_engines
         self.workers = workers
         self.log = log
+        self.engine_report: list[str] = []  # how each engine answered the last search
 
     def search_many(self, keywords: Iterable[str], types: Iterable[str],
-                    max_results: int = 20) -> tuple[list[Result], list[str]]:
+                    max_results: int = 20, per_engine: bool = False) -> tuple[list[Result], list[str]]:
         """Search every keyword for every file type and pool the results.
 
         Returns (results, skipped_messages): keywords refused by the guard are skipped, not
-        fatal. A URL is only returned once, even if several keywords find it.
+        fatal. A URL is only returned once, even if several keywords or engines find it.
+        max_results counts per keyword and type, and with per_engine also per engine.
         """
+        self.engine_report = []
         tasks, skipped = self._plan(keywords, list(types))
         if not tasks:
             return [], skipped
 
         client = EngineClient()
         wanted = {t for _, t in tasks}
-        documents = DocumentSearch(client, self.engines, max_results) if wanted - {"image"} else None
-        images = ImageSearch(client, IMAGE_ENGINES, max_results) if "image" in wanted else None
+        documents = (DocumentSearch(client, self.engines, max_results, per_engine)
+                     if wanted - {"image"} else None)
+        images = (ImageSearch(client, self.image_engines, max_results, per_engine)
+                  if "image" in wanted else None)
         document_engines = documents.engines if documents else []
         image_engines = images.engines if images else []
         logger.info("Running %d searches with %d workers; engines: %s; image engines: %s", len(tasks),
@@ -56,21 +61,11 @@ class Searcher:
 
         self.log("Search engines used:")
         logger.info("Search engines used:")
-        for line in client.report([*document_engines, *image_engines]):
+        self.engine_report = client.report([*document_engines, *image_engines])
+        for line in self.engine_report:
             self.log(f"  {line}")
             logger.info("  %s", line)
         return [r for task in tasks for r in found.get(task, [])], skipped
-
-    def search_one(self, keyword: str, types: Iterable[str], max_results: int = 20) -> list[Result]:
-        """Search one keyword; up to max_results per type. Raises if the guard refuses it."""
-        keyword = keyword.strip()
-        if not keyword:
-            raise ValueError("Keyword is empty.")
-        reason = check_query(keyword)
-        if reason:
-            logger.warning("BLOCKED KEYWORD | %r | %s", keyword, reason)
-            raise BlockedQueryError(reason)
-        return self.search_many([keyword], types, max_results)[0]
 
     @staticmethod
     def _plan(keywords: Iterable[str], types: list[str]) -> tuple[list[tuple[str, str]], list[str]]:

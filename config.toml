@@ -7,6 +7,10 @@
 # 10 with 13 file types means up to 130 files for each keyword.
 max_results = 5
 
+# false = max_results in total, taking the engines in order until there are enough.
+# true  = max_results from EACH engine, e.g. 5 from Google and 5 from Bing.
+per_engine = false
+
 # "all", or a list such as ["pdf", "csv", "excel"]. Choices:
 # pdf, word, excel, csv, ppt, html, text, json, xml, notebook, ebook, archive, image
 types = "all"

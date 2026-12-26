@@ -10,7 +10,6 @@ from ..core.models import Result
 from ..core.runlog import logger
 from .engine_client import EngineClient
 
-MAX_PAGES = 5
 _FILETYPE_OP = re.compile(r"\bfiletype:\s*\.?(\w+)", re.IGNORECASE)
 
 
@@ -23,25 +22,33 @@ def types_for(keyword: str, types: list[str]) -> list[str]:
 class SearchStrategy(ABC):
     """Base class: which engines to use, and how to turn a keyword into results."""
 
-    def __init__(self, client: EngineClient, engines: str, max_results: int):
+    def __init__(self, client: EngineClient, engines: str, max_results: int, per_engine: bool = False):
         self.client = client
         self.engines = client.available(engines)
         self.max_results = max_results
+        self.per_engine = per_engine
+        self.max_pages = max(5, max_results // 10 + 2)  # engines give about 10 links a page
+
+    def find(self, keyword: str, type_key: str) -> list[Result]:
+        """Links for one keyword and file type: up to max_results, or that many from each engine."""
+        if not self.per_engine:
+            return self._collect(keyword, type_key, self.engines)
+        return [r for engine in self.engines for r in self._collect(keyword, type_key, [engine])]
 
     @abstractmethod
-    def find(self, keyword: str, type_key: str) -> list[Result]:
-        """Up to max_results links for one keyword and file type."""
+    def _collect(self, keyword: str, type_key: str, engines: list[str]) -> list[Result]:
+        """Up to max_results links from these engines together."""
 
 
 class DocumentSearch(SearchStrategy):
     """Asks the engines one after the other until there are enough links."""
 
-    def find(self, keyword: str, type_key: str) -> list[Result]:
+    def _collect(self, keyword: str, type_key: str, engines: list[str]) -> list[Result]:
         out: list[Result] = []
-        for engine in self.engines:
+        for engine in engines:
             for query in self._queries(keyword, type_key):
                 q = _FILETYPE_OP.sub(r"mime:\1", query) if engine == "yandex" else query
-                for page in range(1, MAX_PAGES + 1):
+                for page in range(1, self.max_pages + 1):
                     if len(out) >= self.max_results:
                         return out
                     if not self._add_page(out, keyword, type_key, engine, q, page):
@@ -91,12 +98,12 @@ class DocumentSearch(SearchStrategy):
 class ImageSearch(SearchStrategy):
     """Asks all image engines at once."""
 
-    def find(self, keyword: str, type_key: str = "image") -> list[Result]:
+    def _collect(self, keyword: str, type_key: str, engines: list[str]) -> list[Result]:
         keyword_only = _FILETYPE_OP.sub("", keyword).strip()
         out: list[Result] = []
-        for page in range(1, MAX_PAGES + 1):
+        for page in range(1, self.max_pages + 1):
             new = 0
-            for item in self.client.request(",".join(self.engines), keyword_only, page):
+            for item in self.client.request(",".join(engines), keyword_only, page):
                 url = (item.get("img_src") or "").strip()
                 found_by = item.get("engine") or "unknown"
                 if url.startswith("//"):

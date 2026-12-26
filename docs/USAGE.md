@@ -31,30 +31,39 @@ the container `docs-scraper-searxng` keeps running until you `docker stop docs-s
 Don't run two scrapes at the same time with `auto_stop` on: the first to finish its search may
 stop SearXNG for the other.
 
-**The web app does not start SearXNG.** Start it first, and stop it later with `docker stop searxng`:
-
-```powershell
-docker run --rm -d --name searxng -p 8080:8080 -v "${PWD}\searxng:/etc/searxng" searxng/searxng
-```
+The dashboard does the same.
 
 ---
 
 ## 2. Use it
 
-### A) Web app (easiest, best for a demo)
+### A) Dashboard
 
 ```powershell
 streamlit run docs_scraper/app.py
 ```
 
-1. Keep mode on **"Single keyword"**.
-2. Type a keyword, e.g. `machine learning lecture notes`.
-3. Pick file types (the ones from `config.toml` are selected at first).
-4. Set results per type, click **Search**.
-5. Results show in a tab per type (images as thumbnails). Tick rows and
-   **Download selected**, or **Download all**, then grab the **ZIP** of saved files.
+| Page | What you can do |
+|---|---|
+| **New search** | Type keywords or upload a list, choose file types, engines and how many links, then search and download |
+| **Overview** | Totals, results per engine, and why downloads fail |
+| **Links** | Filter every link found so far, retry failed ones, remove or export them |
+| **Files** | Find downloaded files, save them as a ZIP or delete them |
+| **Logs** | Read what happened in each run |
 
-To search a list, switch to **"Keyword file"** and upload a TXT, JSON or CSV file.
+**How many links:** *In total* asks the engines in order until there are enough. *From each engine*
+takes that many from every engine: 5 with four engines gives up to 20 per file type. A link that
+several engines find counts once, for the first of them.
+
+**Which engines:** `google cse` (Google) and `yandex` are the most reliable for files. `duckduckgo`
+and `brave` often block frequent searches, `bing` tends to ignore the file type, and `google` often
+gives links that can't be used. **How each engine answered** shows this after every search.
+
+**Save as my defaults** writes the current choices to `config.toml`, so the command line uses them too.
+
+Stay on the page while a search or download runs; leaving it stops the run. Only this computer can
+open the dashboard. To change that, see `address` in `.streamlit/config.toml`, but note that everyone
+who can open it can also delete files.
 
 ### B) Command line (one command does everything)
 
@@ -94,6 +103,7 @@ Docker) are in **`config.toml`**, with a comment for each. Options on the comman
 |---|---|
 | `--types pdf,csv,excel` | only these: `pdf, word, excel, csv, ppt, html, text, json, xml, notebook, ebook, archive, image` (default: `types` in `config.toml`) |
 | `--max 20` | max results per keyword **and** type (default: `max_results` in `config.toml`) |
+| `--per-engine` | take `--max` results from **each** engine instead of in total |
 | `--list-only` | list the links without downloading |
 | `--engines "yandex,google cse"` | search engines for documents, tried in this order |
 | `--list-engines` | show all engine names you can use |
@@ -105,7 +115,7 @@ Files land in `downloads\<keyword>\<type>\`, with `results.json`/`results.csv` (
 run found) and `manifest.json`/`manifest.csv` (every download, with size, checksum and, for
 failures, an explanation).
 
-**All links in one Excel file:** `downloads\links.xlsx` grows with every command-line run and has the
+**All links in one Excel file:** `downloads\links.xlsx` grows with every run and has the
 columns `query`, `engine`, `url` and `status` (`downloaded` or `not_downloaded`). Each run gets its
 own sheet, named after its date, time and first keyword. The first sheet, **All links**, combines all
 runs, with one row per query and link. A file that is identical to one already saved in the same run
@@ -154,7 +164,7 @@ python scrape.py "aadhar 1234"
 # 4. batch mode
 python scrape.py "neural network" "deep learning" --types pdf --max 3
 
-# 5. web app (opens in browser; needs SearXNG started by hand, section 1)
+# 5. dashboard (opens in your browser)
 streamlit run docs_scraper/app.py
 ```
 
@@ -166,11 +176,11 @@ streamlit run docs_scraper/app.py
 |---|---|
 | "Docker is not running" | Start Docker Desktop, wait until it is ready, run again. |
 | "Docker could not start SearXNG ... port" | Another program uses port 8080. Close it, or change the port in `url` in `config.toml`. |
-| "SearXNG is not answering" (web app) | Start SearXNG (section 1). |
+| "SearXNG is not answering" | `auto_start` is off in `config.toml`. Turn it on, or start SearXNG yourself. |
 | "Mistake in config.toml" | The message names the setting to fix. |
 | "Blocked query" | The keyword looks like personal-ID harvesting. Use a normal topic. |
 | A few downloads fail (429, SSL error) | The *remote website* refused or rate-limited — normal; other files still save. |
 | Streamlit won't launch on this PC | Windows Application Control may block `streamlit.exe`; it runs fine on a normal machine. The command line still works. |
 | "Search engine ... is refusing requests" | It is rate-limiting you. The scraper uses the other engines and retries it after about 3 minutes; if results stay low, wait and run again. |
 | 0 results | Open the newest file in `logs\`: it shows what each engine answered. |
-| Batch run does nothing | Check the query file parsed (the app previews the queries) and that types match. |
+| Batch run does nothing | Check the query file parsed (the dashboard shows how many keywords it found) and that types match. |

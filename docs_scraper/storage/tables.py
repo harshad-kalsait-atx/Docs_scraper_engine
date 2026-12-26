@@ -49,9 +49,9 @@ class Manifest(RecordTable):
     record_type = DownloadRecord
 
     def append(self, records: Iterable[DownloadRecord]) -> None:
-        self._write(self._existing() + [r.to_dict() for r in records])
+        self._write(self.rows() + [r.to_dict() for r in records])
 
-    def _existing(self) -> list[dict]:
+    def rows(self) -> list[dict]:
         if os.path.exists(self.json_path):
             try:
                 with open(self.json_path, encoding="utf-8") as f:
