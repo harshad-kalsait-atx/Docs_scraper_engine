@@ -9,7 +9,7 @@ max_results = 5
 
 # "all", or a list such as ["pdf", "csv", "excel"]. Choices:
 # pdf, word, excel, csv, ppt, html, text, json, xml, notebook, ebook, archive, image
-types = ["pdf"]
+types = "all"
 
 # Search engines for documents, best first. The next one is only asked while a file type
 # still has fewer than max_results links. See all names: python scrape.py --list-engines

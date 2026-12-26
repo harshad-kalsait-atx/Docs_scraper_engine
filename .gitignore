@@ -18,8 +18,6 @@ env/
 credentials*.json
 .streamlit/secrets.toml
 .claude/settings.local.json
-# local SearXNG demo: its settings.yml holds a real secret_key
-searxng-demo/
 
 # ---- Scraper output (local only, never commit) ----
 downloads/
@@ -28,6 +26,8 @@ manifest.json
 manifest.csv
 results.json
 results.csv
+links.xlsx
+links_pending.json
 
 # ---- Generated query files (local only) ----
 queries.json

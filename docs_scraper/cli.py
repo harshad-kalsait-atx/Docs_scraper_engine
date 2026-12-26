@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import csv
-import json
 import logging
 import os
 import sys
 from collections import Counter
-from contextlib import nullcontext
 
-from .config import (
+from .core.config import (
+    CONFIG_FILE,
     DEFAULT_DOWNLOAD_DIR,
     DEFAULT_ENGINES,
     DEFAULT_LOG_DIR,
@@ -19,21 +17,19 @@ from .config import (
     DEFAULT_TYPES,
     DOWNLOAD_BY_DEFAULT,
     DOWNLOAD_WORKERS,
-    FILE_TYPES,
     IMAGE_ENGINES,
     MAX_BATCH_QUERIES,
     SEARCH_DELAY_SEC,
     SEARCH_WORKERS,
     SEARXNG_URL,
-    parse_types,
 )
-from .downloader import Downloader, DownloadRecord
-from .guard import check_query
-from .query_loader import KEYWORD_FILE_EXTENSIONS, dedupe, load_queries_file
-from .runlog import logger, run_log
-from .search import Result, search_queries
-from .searxng import SearxngUnavailableError, installed_engines, running_searxng
-from .settings import CONFIG_FILE
+from .core.errors import SearxngUnavailableError
+from .core.file_types import FILE_TYPES, parse_types
+from .core.models import DownloadRecord, Result
+from .core.runlog import logger, run_log
+from .scraper import Scraper
+from .search.query_loader import KEYWORD_FILE_EXTENSIONS, dedupe, load_queries_file
+from .search.searxng import SearxngServer
 
 EXAMPLES = """examples:
   python scrape.py "deep learning lecture notes"              all file types, downloaded
@@ -98,19 +94,8 @@ def _collect_keywords(args: argparse.Namespace) -> list[str]:
     return out
 
 
-def _save_results(results: list[Result], out_dir: str) -> None:
-    os.makedirs(out_dir, exist_ok=True)
-    rows = [r.to_dict() for r in results]
-    with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as f:
-        json.dump(rows, f, indent=2, ensure_ascii=False)
-    with open(os.path.join(out_dir, "results.csv"), "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(Result.__dataclass_fields__))
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def _summary(types: list[str], results: list[Result], records: list[DownloadRecord]) -> list[str]:
-    saved = [r for r in records if r.status == "saved"]
+    saved = [r for r in records if r.saved]
 
     def row(name: str, n_found: object, n_saved: object) -> str:
         return f"{name:20}{n_found:>7}" + (f"{n_saved:>7}" if records else "")
@@ -123,7 +108,7 @@ def _summary(types: list[str], results: list[Result], records: list[DownloadReco
         found_by, saved_by = Counter(r.engine for r in results), Counter(r.engine for r in saved)
         lines += ["", row("engine", "found", "saved")]
         lines += [row(e, n, saved_by[e]) for e, n in found_by.most_common()]
-    problems = Counter(r.explanation for r in records if r.status != "saved")
+    problems = Counter(r.explanation for r in records if not r.saved)
     if problems:
         lines += ["", "Files not saved:"]
         lines += [f"  {n:3} x {why}" for why, n in problems.most_common()]
@@ -142,8 +127,8 @@ def _run(args: argparse.Namespace) -> int:
                 args.max, args.engines, IMAGE_ENGINES, SEARCH_WORKERS, SEARCH_DELAY_SEC,
                 args.download, args.workers, args.out, SEARXNG_URL)
     if args.list_engines:
-        with running_searxng(say):
-            engines = installed_engines()
+        with SearxngServer(say) as server:
+            engines = server.engines()
         for title, wanted in (("documents (engines)", "general"), ("images (image_engines)", "images")):
             print(f"\nFor {title}:")
             print("  " + ", ".join(sorted(e for e, cats in engines.items() if wanted in cats)))
@@ -157,13 +142,8 @@ def _run(args: argparse.Namespace) -> int:
                        args.max_keywords, len(keywords))
         keywords = keywords[:args.max_keywords]
 
-    # No need to start anything when every keyword is going to be refused.
-    allowed = any(check_query(k) is None for k in keywords)
-    with running_searxng(say) if allowed else nullcontext():
-        print("\nSearching...")
-        results, skipped = search_queries(keywords, types, args.max, args.engines,
-                                          log=lambda m: print(f"  {m}"))
-    _save_results(results, args.out)
+    scraper = Scraper(args.out, args.engines, args.workers, say)
+    results, skipped = scraper.search(keywords, types, args.max)
     if len(skipped) == len(keywords):
         print("Every keyword was refused or skipped, so nothing was searched.", file=sys.stderr)
         return 2
@@ -172,19 +152,20 @@ def _run(args: argparse.Namespace) -> int:
     if not args.download:
         for r in results:
             print(f"  [{r.type:8}] [{r.engine}] {r.title[:60]:60} {r.url}")
+        scraper.record_links(results)
     elif results:
         print(f"\nDownloading {len(results)} files...")
 
         def show(i: int, n: int, rec: DownloadRecord) -> None:
             print(f"  ({i}/{n}) {rec.status:9} [{rec.engine}] {rec.path or f'{rec.url[:80]} - {rec.explanation}'}")
 
-        records = Downloader(args.out, args.workers).download_many(results, show)
+        records = scraper.download(results, show)
 
     for line in _summary(types, results, records):
         say(line)
     if not results:
         say("Nothing was found. Try a broader keyword; the log shows how each engine answered.")
-    print(f"\nLinks:  {os.path.join(args.out, 'results.csv')}")
+    print(f"\nLinks:  {scraper.links_file}")
     if records:
         print(f"Files:  {args.out}{os.sep}  (details in manifest.csv)")
     return 0

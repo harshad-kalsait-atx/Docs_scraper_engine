@@ -12,17 +12,19 @@ import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from docs_scraper.config import (  # noqa: E402
+from docs_scraper.core.config import (  # noqa: E402
     DEFAULT_DOWNLOAD_DIR,
     DEFAULT_MAX_RESULTS,
     DEFAULT_TYPES,
-    FILE_TYPES,
     MAX_BATCH_QUERIES,
 )
-from docs_scraper.downloader import Downloader  # noqa: E402
-from docs_scraper.query_loader import load_queries_bytes  # noqa: E402
-from docs_scraper.runlog import run_log  # noqa: E402
-from docs_scraper.search import BlockedQueryError, Result, search, search_queries  # noqa: E402
+from docs_scraper.core.errors import BlockedQueryError  # noqa: E402
+from docs_scraper.core.file_types import FILE_TYPES  # noqa: E402
+from docs_scraper.core.models import Result  # noqa: E402
+from docs_scraper.core.runlog import run_log  # noqa: E402
+from docs_scraper.download.downloader import Downloader  # noqa: E402
+from docs_scraper.search.query_loader import load_queries_bytes  # noqa: E402
+from docs_scraper.search.searcher import Searcher  # noqa: E402
 
 st.set_page_config(page_title="Docs scraper", page_icon=":material/travel_explore:", layout="wide")
 
@@ -47,8 +49,8 @@ with st.form("search_form"):
     keyword = ""
     if mode == "query_file":
         st.caption(
-            "Upload a text file with one keyword per line, a JSON list of keywords, or a file "
-            f"produced by `query_forge.py`. At most {MAX_BATCH_QUERIES} keywords are run per batch."
+            "Upload a text file with one keyword per line, a JSON list of keywords, or a CSV file "
+            f"with a \"query\" column. At most {MAX_BATCH_QUERIES} keywords are run per batch."
         )
         upload = st.file_uploader("Keyword file", type=["txt", "json", "csv"])
         if upload is not None:
@@ -87,14 +89,14 @@ if submitted:
                 if mode == "query_file":
                     capped = batch_queries[:MAX_BATCH_QUERIES]
                     with run_log(f"web app, {len(capped)} keywords from {upload.name}"):
-                        results, skipped = search_queries(capped, types, max_results, log=st.write)
+                        results, skipped = Searcher(log=st.write).search_many(capped, types, max_results)
                     st.session_state.results = results
                     st.session_state.keyword = f"{len(capped)} generated queries"
                     for msg in skipped:
                         st.write(f":material/block: {msg}")
                 else:
                     with run_log(f"web app search: {keyword}"):
-                        st.session_state.results = search(keyword, types, max_results, log=st.write)
+                        st.session_state.results = Searcher(log=st.write).search_one(keyword, types, max_results)
                     st.session_state.keyword = keyword
                 st.session_state.records = []
                 status.update(label=f"Found {len(st.session_state.results)} results", state="complete")

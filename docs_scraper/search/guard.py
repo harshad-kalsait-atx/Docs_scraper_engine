@@ -24,12 +24,12 @@ _PII_PATTERNS = (
 
 
 def check_query(query: str) -> str | None:
-    # """Return a refusal reason if the query looks like personal-ID harvesting, else None."""
-    # if _ID_TERMS.search(query) and _DIGITS.search(query):
-    #     return (
-    #         "This query combines a personal ID term with number fragments, which "
-    #         "finds leaked identity documents. It was blocked."
-    #     )
-    # if any(p.search(query) for p in _PII_PATTERNS):
-    #     return "This query contains what looks like a personal ID number. It was blocked."
+    """Return a refusal reason if the query looks like personal-ID harvesting, else None."""
+    if _ID_TERMS.search(query) and _DIGITS.search(query):
+        return (
+            "This query combines a personal ID term with number fragments, which "
+            "finds leaked identity documents. It was blocked."
+        )
+    if any(p.search(query) for p in _PII_PATTERNS):
+        return "This query contains what looks like a personal ID number. It was blocked."
     return None
