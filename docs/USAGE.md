@@ -1,16 +1,7 @@
-# How to use the whole system
+# Usage guide
 
-This project finds and downloads files (PDF, images, Office docs, etc.) from the web by
-keyword. It has three parts that work in a chain:
-
-```
-  keyword_generation/query_forge.py      docs_scraper/ (search + download)        SearXNG
-  builds many search-query strings  ───►  runs queries, filters, downloads  ───►  the search
-       (optional step)                    files, writes a manifest                engine (:8080)
-```
-
-You don't have to use all three. The simplest use is just **docs_scraper + SearXNG**.
-query_forge is only for when you want to search *many* keyword variations at once.
+How to set up DocScout and use it from the command line or in the browser. For how it works inside,
+see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 All commands below are run from the project root, with the virtual environment active
 (`.venv\Scripts\Activate.ps1`). Where a command is written as `python ...`, that means the
@@ -48,7 +39,7 @@ docker run --rm -d --name searxng -p 8080:8080 -v "${PWD}\searxng:/etc/searxng" 
 
 ---
 
-## 2. Use it — three ways
+## 2. Use it
 
 ### A) Web app (easiest, best for a demo)
 
@@ -58,10 +49,12 @@ streamlit run docs_scraper/app.py
 
 1. Keep mode on **"Single keyword"**.
 2. Type a keyword, e.g. `machine learning lecture notes`.
-3. Pick file types (all are selected at first).
+3. Pick file types (the ones from `config.toml` are selected at first).
 4. Set results per type, click **Search**.
 5. Results show in a tab per type (images as thumbnails). Tick rows and
    **Download selected**, or **Download all**, then grab the **ZIP** of saved files.
+
+To search a list, switch to **"Keyword file"** and upload a TXT, JSON or CSV file.
 
 ### B) Command line (one command does everything)
 
@@ -69,7 +62,7 @@ streamlit run docs_scraper/app.py
 python scrape.py "machine learning lecture notes"
 ```
 
-This searches **all** file types, downloads what it finds and writes a log. Without activating
+This searches the file types set in `config.toml`, downloads what it finds and writes a log. Without activating
 the virtual environment, `.\scrape "machine learning lecture notes"` does the same.
 
 Give several keywords (quote each one), or a file with a list of them:
@@ -99,8 +92,8 @@ Docker) are in **`config.toml`**, with a comment for each. Options on the comman
 
 | Option | Meaning |
 |---|---|
-| `--types pdf,csv,excel` | only these: `pdf, word, excel, csv, ppt, html, text, json, xml, notebook, ebook, archive, image` (default: all) |
-| `--max 20` | max results per keyword **and** type (default 10) |
+| `--types pdf,csv,excel` | only these: `pdf, word, excel, csv, ppt, html, text, json, xml, notebook, ebook, archive, image` (default: `types` in `config.toml`) |
+| `--max 20` | max results per keyword **and** type (default: `max_results` in `config.toml`) |
 | `--list-only` | list the links without downloading |
 | `--engines "yandex,google cse"` | search engines for documents, tried in this order |
 | `--list-engines` | show all engine names you can use |
@@ -112,24 +105,19 @@ Files land in `downloads\<keyword>\<type>\`, with `results.json`/`results.csv` (
 run found) and `manifest.json`/`manifest.csv` (every download, with size, checksum and, for
 failures, an explanation).
 
+**All links in one Excel file:** `downloads\links.xlsx` grows with every command-line run and has the
+columns `query`, `engine`, `url` and `status` (`downloaded` or `not_downloaded`). Each run gets its
+own sheet, named after its date, time and first keyword. The first sheet, **All links**, combines all
+runs, with one row per query and link. A file that is identical to one already saved in the same run
+counts as `not_downloaded`; `manifest.csv` has the exact reason. If the workbook is open in Excel
+during a run, that run's links wait in `links_pending.json` and are added by the next run.
+
 **Which engine found what:** shown on screen for every search and file, summed up at the end, and
 kept in the `engine` column of `results.csv` and `manifest.csv`.
 
 **Logs:** each run writes `logs\run_<date>_<time>.log` with the settings used, every
 search request, the engine behind each link, ignored links, Docker start/stop, download, retry and error. To see only the failures:
 `Select-String "ERROR|WARNING" logs\run_*.log`
-
-### C) Many keyword variations with query_forge
-
-```powershell
-python keyword_generation\query_forge.py -k "neural network" "deep learning" -f pdf pptx --json test_queries.json --quiet
-python scrape.py test_queries.json --max 5
-```
-
-See `keyword_generation\README.md` for its options (synonyms, sites with `-s`, exclusions, etc.).
-A query with its own `filetype:` is only searched for that type.
-
-In the web app: switch to **"Keyword file"** and upload the TXT, JSON or CSV file.
 
 > **Keep batches small.** Searches run in parallel, but each search engine still gets at most one
 > request every 1.5 seconds (`delay_seconds` in `config.toml`), because going faster gets you
@@ -164,14 +152,11 @@ python scrape.py "data structures notes" --types pdf,ppt --max 3
 python scrape.py "aadhar 1234"
 
 # 4. batch mode
-python keyword_generation\query_forge.py -k "neural network" "deep learning" -f pdf --json test_queries.json --quiet
-python scrape.py test_queries.json --types pdf --max 3
+python scrape.py "neural network" "deep learning" --types pdf --max 3
 
 # 5. web app (opens in browser; needs SearXNG started by hand, section 1)
 streamlit run docs_scraper/app.py
 ```
-
-Clean up test artifacts afterwards: `del test_queries.json` and `Remove-Item downloads -Recurse`.
 
 ---
 

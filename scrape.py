@@ -2,7 +2,7 @@
 
 import sys
 
-from docs_scraper.settings import ConfigError
+from docs_scraper.core.errors import ConfigError
 
 try:
     from docs_scraper.cli import main

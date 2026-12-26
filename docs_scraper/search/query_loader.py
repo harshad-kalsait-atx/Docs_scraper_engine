@@ -4,8 +4,8 @@ Supported inputs:
   * TXT, one keyword per line; blank lines and lines starting with # are ignored
   * JSON list of strings                    -> ["q1", "q2", ...]
   * JSON object with a list                 -> {"keywords": [...]} or {"queries": [...]}
-  * JSON from `query_forge.py --json FILE`  -> [{"query": "...", "urls": {...}}, ...]
-  * CSV with a "query" or "keyword" column (e.g. `query_forge.py --csv FILE`);
+  * JSON list of objects                    -> [{"query": "...", "urls": {...}}, ...]
+  * CSV with a "query" or "keyword" column;
     without such a header, the first column of every row is used
 """
 

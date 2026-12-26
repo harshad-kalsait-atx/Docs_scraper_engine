@@ -1,66 +1,68 @@
-# FileForge
+# DocScout
 
-Keyword-driven file scraper. Search the web for PDFs, Office documents, CSV, web pages, notebooks, images and more
-by keyword, filter the results down to real files, and download them — all through a local
-**SearXNG** metasearch instance, so no API keys are needed.
+Give it a keyword, and it finds and downloads matching files from the web: PDFs, Office documents,
+CSV, notebooks, images and more. Searches go through a local **SearXNG** metasearch engine, so no
+API keys are needed.
 
-> *FileForge* is a suggested name (it pairs with the included `query_forge.py`). Rename the repo freely.
+- **Several search engines:** the next one is asked when the first has too few links.
+- **Real files only:** every download is checked, so login and error pages are thrown away.
+- **Nothing gets lost:** `links.xlsx` lists every link ever found and whether it was downloaded.
+- **Clear logs:** each run has its own log, with failures explained in plain words.
+
+## Quick start
+
+You need Python 3.11+ and Docker Desktop, which must be running.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+python scrape.py "machine learning lecture notes"   # one keyword
+python scrape.py keywords.txt                       # a list, one keyword per line
+```
+
+Change the number of results, file types, engines and more in [config.toml](config.toml).
+
+## What you get
+
+| Where | What |
+|---|---|
+| `downloads\<keyword>\<type>\` | the files |
+| `downloads\links.xlsx` | every link with its query, engine and status: one sheet per run, plus **All links** |
+| `downloads\manifest.csv` | every download attempt, with the reason for each failure |
+| `downloads\results.csv` | what the last run found |
+| `logs\` | one detailed log per run |
 
 ## Project structure
 
 ```
 .
-├── scrape.py              # run this: python scrape.py "your keyword"
-├── scrape.bat             # same without activating .venv: .\scrape "your keyword"
-├── config.toml            # settings: number of results, file types, engines, ...
-├── docs_scraper/          # the tool
-│   ├── search.py          #   queries SearXNG, keeps only real file links
-│   ├── downloader.py      #   downloads, validates by file signature, de-dupes, writes a manifest
-│   ├── validate.py        #   checks downloaded bytes really match the file type
-│   ├── query_loader.py    #   reads keyword lists from TXT/JSON/CSV files
-│   ├── guard.py           #   blocks personal-ID harvesting queries
-│   ├── settings.py        #   reads and checks config.toml
-│   ├── config.py          #   the settings as used by the code, and the file types
-│   ├── searxng.py         #   starts/stops the SearXNG Docker container
-│   ├── runlog.py          #   one log file per run, plain-language error explanations
-│   ├── cli.py             #   command-line interface (used by scrape.py)
-│   ├── app.py             #   Streamlit web app
-│   └── README.md
-├── keyword_generation/
-│   ├── query_forge.py     # builds many search-query variations to feed the scraper
-│   └── README.md
-├── searxng/
-│   └── settings.yml       # SearXNG config (JSON output enabled)
+├── scrape.py            # start here: python scrape.py "your keyword"
+├── scrape.bat           # the same without activating .venv: .\scrape "your keyword"
+├── config.toml          # all settings
 ├── requirements.txt
-├── USAGE.md               # full step-by-step guide
-└── .gitignore
+├── docs/
+│   ├── USAGE.md         # full guide and troubleshooting
+│   └── ARCHITECTURE.md  # diagrams and how the code fits together
+├── docs_scraper/        # the code
+│   ├── cli.py           #   command line
+│   ├── app.py           #   web app (Streamlit)
+│   ├── scraper.py       #   one whole run: search, download, record
+│   ├── core/            #   settings, file types, data models, errors, logging
+│   ├── search/          #   keyword files, query guard, SearXNG, search strategies
+│   ├── download/        #   downloading and checking files
+│   └── storage/         #   links.xlsx, manifest and results
+└── searxng/             # SearXNG configuration
 ```
 
-## Quick start
+## Documentation
 
-1. **Start Docker Desktop.** The scraper starts and stops its search engine (SearXNG) in it.
-2. **Set up the environment:**
-   ```powershell
-   python -m venv .venv
-   .venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
-3. **Search:**
-   ```powershell
-   python scrape.py "machine learning lecture notes"      # all file types, downloaded
-   python scrape.py keywords.txt                          # a list, one keyword per line
-   # or the web app (start SearXNG yourself first, see USAGE.md):
-   streamlit run docs_scraper/app.py
-   ```
-
-Full instructions (batch mode, all options, troubleshooting) are in **[USAGE.md](USAGE.md)**.
+- [Usage guide](docs/USAGE.md): all options, the web app, troubleshooting
+- [Architecture](docs/ARCHITECTURE.md): diagrams, classes and where to change what
 
 ## Responsible use
 
-This tool is for finding public documents and your own organisation's material. It **refuses
-queries that look like attempts to harvest personal ID documents** (Aadhaar, PAN, SSN, …).
-Do not use it to collect other people's personal data.
-
-## Requirements
-
-Python 3.11+ and Docker (for SearXNG).
+This tool is for finding public documents and your own organisation's material. It refuses queries
+that combine personal ID terms (Aadhaar, PAN, SSN, …) with number fragments. Do not use it to
+collect other people's personal data.

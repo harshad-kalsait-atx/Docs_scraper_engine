@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import csv
 import hashlib
-import json
 import logging
 import os
 import re
@@ -12,43 +10,28 @@ import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Callable, Iterable
 from urllib.parse import unquote, urlparse
 
 import requests
 
-from .config import (
+from ..core.config import (
     DEFAULT_DOWNLOAD_DIR,
     DOWNLOAD_DEADLINE_SEC,
     DOWNLOAD_RETRIES,
     DOWNLOAD_TIMEOUT_SEC,
     DOWNLOAD_WORKERS,
     DOWNLOADS_PER_HOST,
-    FILE_TYPES,
     MAX_DOWNLOAD_BYTES,
     USER_AGENT,
 )
-from .runlog import explain_error, logger
-from .search import Result
-from .validate import guess_extension, matches_type
+from ..core.file_types import FILE_TYPES
+from ..core.models import DownloadRecord, Result
+from ..core.runlog import explain_error, logger
+from ..storage.tables import Manifest
 
 _MAX_RETRY_WAIT_SEC = 10
-
-
-@dataclass
-class DownloadRecord:
-    url: str
-    type: str
-    status: str  # saved | duplicate | invalid | too_large | error
-    path: str = ""
-    size: int = 0
-    sha256: str = ""
-    error: str = ""  # technical message
-    downloaded_at: str = ""
-    explanation: str = ""  # the same in plain words
-    engine: str = ""  # search engine that found the link
 
 
 class _TooLarge(Exception):
@@ -76,9 +59,12 @@ def _retry_wait(exc: requests.RequestException, attempt: int) -> float:
 
 
 class Downloader:
+    """Downloads links into <out_dir>/<keyword>/<type>/ and lists every attempt in the manifest."""
+
     def __init__(self, out_dir: str = DEFAULT_DOWNLOAD_DIR, workers: int = DOWNLOAD_WORKERS):
         self.out_dir = out_dir
         self.workers = workers
+        self.manifest = Manifest(out_dir)
         self._hashes: set[str] = set()
         self._lock = threading.Lock()
         self._hosts: dict[str, threading.Semaphore] = defaultdict(
@@ -123,7 +109,7 @@ class Downloader:
         data, content_type, final_url = self._fetch(result.url)
         rec.size = len(data)
 
-        if not matches_type(data, content_type, ftype):
+        if not ftype.matches(data, content_type):
             rec.status = "invalid"
             rec.error = f"content does not look like {ftype.label} ({content_type or 'unknown type'})"
             rec.explanation = ("The link did not lead to a real file of this type, but probably "
@@ -141,7 +127,7 @@ class Downloader:
 
         folder = os.path.join(self.out_dir, _slug(result.keyword), result.type)
         base = os.path.splitext(os.path.basename(unquote(urlparse(final_url).path)))[0]
-        ext = guess_extension(data, ftype, final_url, result.url)
+        ext = ftype.pick_extension(data, final_url, result.url)
         path = os.path.join(folder, f"{digest[:8]}_{_slug(base)}.{ext}")
         try:
             os.makedirs(folder, exist_ok=True)
@@ -170,7 +156,7 @@ class Downloader:
             logger.debug("Traceback for %s", result.url, exc_info=True)
 
         took = time.monotonic() - started
-        if rec.status == "saved":
+        if rec.saved:
             logger.info("SAVED | %s | %d bytes | %.1fs | %s | via %s | from %s",
                         rec.type, rec.size, took, rec.path, rec.engine, rec.url)
         elif rec.status == "duplicate":
@@ -198,24 +184,5 @@ class Downloader:
                     progress(i, len(results), rec)
         finally:  # also after Ctrl+C, so files already saved are still listed
             pool.shutdown(cancel_futures=True)
-            self.write_manifest(records)
+            self.manifest.append(records)
         return records
-
-    def write_manifest(self, records: list[DownloadRecord]) -> None:
-        os.makedirs(self.out_dir, exist_ok=True)
-        rows = [asdict(r) for r in records]
-        json_path = os.path.join(self.out_dir, "manifest.json")
-        existing: list[dict] = []
-        if os.path.exists(json_path):
-            try:
-                with open(json_path, encoding="utf-8") as f:
-                    existing = json.load(f)
-            except (OSError, json.JSONDecodeError):
-                logger.warning("Could not read %s; starting a new one.", json_path)
-        all_rows = existing + rows
-        with open(json_path, "w", encoding="utf-8") as f:
-            json.dump(all_rows, f, indent=2, ensure_ascii=False)
-        with open(os.path.join(self.out_dir, "manifest.csv"), "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=list(DownloadRecord.__dataclass_fields__))
-            writer.writeheader()
-            writer.writerows(all_rows)
